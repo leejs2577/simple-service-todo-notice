@@ -1,0 +1,11 @@
+{
+  "name": "builder-todo-notice-service",
+  "version": "1.0.0",
+  "description": "메모리 기반 TODO/공지 API와 최소 UI",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "license": "UNLICENSED"
+}

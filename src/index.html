@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Team TODO + 공지 보드</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --panel: #ffffff;
+        --text: #111827;
+        --muted: #6b7280;
+        --line: #dbe3ee;
+        --accent: #0f766e;
+        --danger: #b42318;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+        color: var(--text);
+        background: radial-gradient(circle at 0 0, #e2eaf6 0%, transparent 40%), var(--bg);
+      }
+
+      .container {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 28px;
+      }
+
+      .sub {
+        color: var(--muted);
+        margin-bottom: 18px;
+      }
+
+      .status {
+        margin-bottom: 16px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px;
+      }
+
+      .card h2 {
+        margin: 0 0 10px;
+        font-size: 19px;
+      }
+
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+
+      input,
+      textarea,
+      button {
+        font: inherit;
+      }
+
+      input,
+      textarea {
+        width: 100%;
+        border: 1px solid #c7d2e5;
+        border-radius: 10px;
+        padding: 10px;
+        background: #ffffff;
+      }
+
+      textarea {
+        min-height: 78px;
+        resize: vertical;
+      }
+
+      button {
+        border: 1px solid transparent;
+        border-radius: 10px;
+        padding: 10px 12px;
+        background: #ecfdf5;
+        color: #065f46;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      button.secondary {
+        background: #f3f4f6;
+        color: #374151;
+      }
+
+      button.danger {
+        background: #fef2f2;
+        color: var(--danger);
+      }
+
+      .error {
+        min-height: 18px;
+        margin-top: 8px;
+        color: var(--danger);
+        font-size: 13px;
+      }
+
+      ul {
+        list-style: none;
+        margin: 12px 0 0;
+        padding: 0;
+      }
+
+      li {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 8px;
+        background: #fbfdff;
+      }
+
+      .todo-row {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .done {
+        text-decoration: line-through;
+        color: var(--muted);
+      }
+
+      .notice-meta {
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .notice-actions {
+        margin-top: 8px;
+        display: flex;
+        gap: 6px;
+      }
+
+      .empty {
+        color: var(--muted);
+        padding: 12px;
+        text-align: center;
+      }
+
+      @media (max-width: 860px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <h1>Team TODO + 공지 보드</h1>
+      <div class="sub">간단한 협업용 TODO/공지 관리 페이지</div>
+      <div id="status" class="status">로딩 준비 중</div>
+
+      <div class="grid">
+        <section class="card" aria-labelledby="todo-title">
+          <h2 id="todo-title">TODO</h2>
+          <form id="todo-form" class="row">
+            <input id="todo-input" name="title" placeholder="할 일을 입력하세요" required />
+            <button type="submit">추가</button>
+          </form>
+          <div id="todo-error" class="error" role="alert"></div>
+          <ul id="todo-list"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="notice-title">
+          <h2 id="notice-title">공지</h2>
+          <form id="notice-form">
+            <textarea id="notice-input" name="message" placeholder="공지 내용을 입력하세요" required></textarea>
+            <div class="row">
+              <button type="submit">등록</button>
+            </div>
+          </form>
+          <div id="notice-error" class="error" role="alert"></div>
+          <ul id="notice-list"></ul>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const todoListEl = document.getElementById('todo-list');
+      const noticeListEl = document.getElementById('notice-list');
+      const todoErrorEl = document.getElementById('todo-error');
+      const noticeErrorEl = document.getElementById('notice-error');
+      const statusEl = document.getElementById('status');
+      const todoForm = document.getElementById('todo-form');
+      const noticeForm = document.getElementById('notice-form');
+      const todoInput = document.getElementById('todo-input');
+      const noticeInput = document.getElementById('notice-input');
+
+      function setStatus(message) {
+        statusEl.textContent = message;
+      }
+
+      function setError(element, message) {
+        element.textContent = message || '';
+      }
+
+      function renderEmpty(listEl, message) {
+        listEl.innerHTML = `<li class="empty">${message}</li>`;
+      }
+
+      function formatTime(isoString) {
+        try {
+          return new Date(isoString).toLocaleString('ko-KR');
+        } catch {
+          return isoString;
+        }
+      }
+
+      async function apiRequest(path, init = {}) {
+        const headers = { ...(init.headers || {}) };
+        const hasBody = init.body !== undefined;
+
+        if (hasBody && !headers['Content-Type']) {
+          headers['Content-Type'] = 'application/json';
+        }
+
+        const response = await fetch(path, { ...init, headers });
+        const text = await response.text();
+        const data = text ? JSON.parse(text) : null;
+
+        if (!response.ok) {
+          const message = data && data.error ? data.error : `요청 실패 (${response.status})`;
+          throw new Error(message);
+        }
+
+        return data;
+      }
+
+      async function loadTodos() {
+        setError(todoErrorEl, '');
+        const todos = await apiRequest('/api/todos');
+
+        if (!Array.isArray(todos) || todos.length === 0) {
+          renderEmpty(todoListEl, '등록된 TODO가 없습니다.');
+          return;
+        }
+
+        todoListEl.innerHTML = '';
+        todos.forEach((todo) => {
+          const li = document.createElement('li');
+          li.innerHTML = `
+            <div class="todo-row">
+              <input type="checkbox" ${todo.completed ? 'checked' : ''} aria-label="완료 여부" />
+              <span class="${todo.completed ? 'done' : ''}"></span>
+              <button class="danger" type="button">삭제</button>
+            </div>
+            <div class="notice-meta">생성: ${formatTime(todo.createdAt)}</div>
+          `;
+
+          const checkbox = li.querySelector('input[type="checkbox"]');
+          const titleSpan = li.querySelector('span');
+          const deleteBtn = li.querySelector('button');
+          titleSpan.textContent = todo.title;
+
+          checkbox.addEventListener('change', async () => {
+            try {
+              await apiRequest(`/api/todos/${todo.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ completed: checkbox.checked })
+              });
+              await refresh();
+            } catch (error) {
+              setError(todoErrorEl, error.message);
+              checkbox.checked = !checkbox.checked;
+            }
+          });
+
+          deleteBtn.addEventListener('click', async () => {
+            try {
+              await apiRequest(`/api/todos/${todo.id}`, { method: 'DELETE' });
+              await refresh();
+            } catch (error) {
+              setError(todoErrorEl, error.message);
+            }
+          });
+
+          todoListEl.appendChild(li);
+        });
+      }
+
+      async function loadNotices() {
+        setError(noticeErrorEl, '');
+        const notices = await apiRequest('/api/notices');
+
+        if (!Array.isArray(notices) || notices.length === 0) {
+          renderEmpty(noticeListEl, '등록된 공지가 없습니다.');
+          return;
+        }
+
+        noticeListEl.innerHTML = '';
+        notices.forEach((notice) => {
+          const li = document.createElement('li');
+          li.innerHTML = `
+            <div>${notice.message}</div>
+            <div class="notice-meta">등록: ${formatTime(notice.createdAt)}</div>
+            <div class="notice-actions">
+              <button class="secondary" type="button">상세</button>
+              <button class="secondary" type="button">수정</button>
+              <button class="danger" type="button">삭제</button>
+            </div>
+          `;
+
+          const [viewBtn, editBtn, deleteBtn] = li.querySelectorAll('button');
+
+          viewBtn.addEventListener('click', async () => {
+            try {
+              const detail = await apiRequest(`/api/notices/${notice.id}`);
+              alert(`공지 #${detail.id}\n\n${detail.message}`);
+            } catch (error) {
+              setError(noticeErrorEl, error.message);
+            }
+          });
+
+          editBtn.addEventListener('click', async () => {
+            const nextMessage = prompt('수정할 공지 내용을 입력하세요.', notice.message);
+            if (nextMessage === null) {
+              return;
+            }
+
+            try {
+              await apiRequest(`/api/notices/${notice.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ message: nextMessage })
+              });
+              await refresh();
+            } catch (error) {
+              setError(noticeErrorEl, error.message);
+            }
+          });
+
+          deleteBtn.addEventListener('click', async () => {
+            try {
+              await apiRequest(`/api/notices/${notice.id}`, { method: 'DELETE' });
+              await refresh();
+            } catch (error) {
+              setError(noticeErrorEl, error.message);
+            }
+          });
+
+          noticeListEl.appendChild(li);
+        });
+      }
+
+      async function refresh() {
+        setStatus('데이터를 불러오는 중...');
+
+        try {
+          await Promise.all([loadTodos(), loadNotices()]);
+          setStatus(`마지막 갱신: ${new Date().toLocaleTimeString('ko-KR')}`);
+        } catch (error) {
+          setStatus('데이터 로딩 실패');
+          if (!todoErrorEl.textContent) {
+            setError(todoErrorEl, error.message);
+          }
+          if (!noticeErrorEl.textContent) {
+            setError(noticeErrorEl, error.message);
+          }
+        }
+      }
+
+      todoForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const title = todoInput.value.trim();
+        if (!title) {
+          setError(todoErrorEl, 'TODO 제목을 입력하세요.');
+          return;
+        }
+
+        try {
+          await apiRequest('/api/todos', {
+            method: 'POST',
+            body: JSON.stringify({ title })
+          });
+          todoInput.value = '';
+          await refresh();
+        } catch (error) {
+          setError(todoErrorEl, error.message);
+        }
+      });
+
+      noticeForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const message = noticeInput.value.trim();
+        if (!message) {
+          setError(noticeErrorEl, '공지 내용을 입력하세요.');
+          return;
+        }
+
+        try {
+          await apiRequest('/api/notices', {
+            method: 'POST',
+            body: JSON.stringify({ message })
+          });
+          noticeInput.value = '';
+          await refresh();
+        } catch (error) {
+          setError(noticeErrorEl, error.message);
+        }
+      });
+
+      refresh();
+    </script>
+  </body>
+</html>
